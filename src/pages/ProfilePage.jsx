@@ -1,5 +1,5 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   LayoutDashboard,
@@ -15,55 +15,151 @@ import {
   Mail,
   Lock,
   CheckCircle2,
+  AlertCircle,
+  X,
 } from 'lucide-react'
 
 export default function ProfilePage() {
-  const savedName = localStorage.getItem('docuflow_name') || 'Alex Johnson'
-  const savedEmail = localStorage.getItem('docuflow_email') || localStorage.getItem('docuflow_user') || 'alex@example.com'
+  const [name, setName] = useState(
+    localStorage.getItem('docuflow_name') || 'Alex Johnson'
+  )
+  const [email, setEmail] = useState(
+    localStorage.getItem('docuflow_email') ||
+    localStorage.getItem('docuflow_user') ||
+    'alex@example.com'
+  )
+  const [phone, setPhone] = useState(
+    localStorage.getItem('docuflow_phone') || ''
+  )
+  const [bio, setBio] = useState(
+    localStorage.getItem('docuflow_bio') ||
+    'I use DocuFlow to manage and organize my documents.'
+  )
 
-  const [name, setName] = useState(savedName)
-  const [email, setEmail] = useState(savedEmail)
-  const [phone, setPhone] = useState('')
-  const [bio, setBio] = useState('I use DocuFlow to manage and organize my documents.')
+  const [photo, setPhoto] = useState(
+    localStorage.getItem('docuflow_photo') || ''
+  )
+
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [emailNotifications, setEmailNotifications] = useState(true)
-  const [productUpdates, setProductUpdates] = useState(false)
+
+  const [emailNotifications, setEmailNotifications] = useState(
+    localStorage.getItem('docuflow_email_notifications') !== 'false'
+  )
+  const [productUpdates, setProductUpdates] = useState(
+    localStorage.getItem('docuflow_product_updates') === 'true'
+  )
+
   const [message, setMessage] = useState('')
+  const [messageType, setMessageType] = useState('success')
+
+  useEffect(() => {
+    localStorage.setItem(
+      'docuflow_email_notifications',
+      String(emailNotifications)
+    )
+    localStorage.setItem(
+      'docuflow_product_updates',
+      String(productUpdates)
+    )
+  }, [emailNotifications, productUpdates])
+
+  function showMessage(text, type = 'success') {
+    setMessage(text)
+    setMessageType(type)
+  }
 
   function saveProfile(event) {
     event.preventDefault()
 
-    localStorage.setItem('docuflow_name', name)
-    localStorage.setItem('docuflow_email', email)
-    localStorage.setItem('docuflow_user', email)
+    if (!name.trim() || !email.trim()) {
+      showMessage('Please enter your name and email address.', 'error')
+      return
+    }
 
-    setMessage('Profile details saved in this browser.')
+    localStorage.setItem('docuflow_name', name.trim())
+    localStorage.setItem('docuflow_email', email.trim())
+    localStorage.setItem('docuflow_user', email.trim())
+    localStorage.setItem('docuflow_phone', phone.trim())
+    localStorage.setItem('docuflow_bio', bio.trim())
+
+    showMessage('Your profile information has been saved successfully.')
+  }
+
+  function handlePhotoUpload(event) {
+    const file = event.target.files?.[0]
+
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      showMessage('Please select a valid image file.', 'error')
+      return
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      showMessage('Please select an image smaller than 2 MB.', 'error')
+      return
+    }
+
+    const reader = new FileReader()
+
+    reader.onload = () => {
+      const imageData = reader.result
+
+      try {
+        localStorage.setItem('docuflow_photo', imageData)
+        setPhoto(imageData)
+        showMessage('Profile picture updated successfully.')
+      } catch {
+        showMessage(
+          'Image is too large for browser storage. Please choose a smaller image.',
+          'error'
+        )
+      }
+    }
+
+    reader.readAsDataURL(file)
+    event.target.value = ''
+  }
+
+  function removePhoto() {
+    localStorage.removeItem('docuflow_photo')
+    setPhoto('')
+    showMessage('Profile picture removed.')
   }
 
   function changePassword(event) {
     event.preventDefault()
 
     if (!currentPassword || !newPassword || !confirmPassword) {
-      setMessage('Please complete all password fields.')
+      showMessage('Please complete all password fields.', 'error')
       return
     }
 
     if (newPassword.length < 8) {
-      setMessage('New password must contain at least 8 characters.')
+      showMessage(
+        'New password must contain at least 8 characters.',
+        'error'
+      )
       return
     }
 
     if (newPassword !== confirmPassword) {
-      setMessage('New password and confirmation do not match.')
+      showMessage(
+        'New password and confirmation do not match.',
+        'error'
+      )
       return
     }
 
     setCurrentPassword('')
     setNewPassword('')
     setConfirmPassword('')
-    setMessage('Password form validated. Real password changes require backend integration.')
+
+    showMessage(
+      'Password form validated. Actual password changes require backend integration.'
+    )
   }
 
   const menuItems = [
@@ -95,6 +191,7 @@ export default function ProfilePage() {
           <nav className="space-y-2">
             {menuItems.map((item) => {
               const Icon = item.icon
+
               return (
                 <Link
                   key={item.label}
@@ -113,66 +210,118 @@ export default function ProfilePage() {
           </nav>
 
           <div className="mt-auto border-t border-gray-100 pt-5">
-            <Link to="/" className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-500 hover:bg-gray-50">
+            <Link
+              to="/"
+              className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-500 hover:bg-gray-50"
+            >
               <LogOut size={19} />
               Back to Home
             </Link>
           </div>
         </aside>
 
-        {/* Main Content */}
+        {/* Main content */}
         <main className="min-w-0 flex-1 p-5 sm:p-8 lg:p-10">
 
           <div className="mb-8">
-            <Link to="/dashboard" className="mb-3 inline-flex items-center gap-2 text-sm text-gray-400 hover:text-purple-600">
+            <Link
+              to="/dashboard"
+              className="mb-3 inline-flex items-center gap-2 text-sm text-gray-400 hover:text-purple-600"
+            >
               <ArrowLeft size={16} />
               Back to Dashboard
             </Link>
 
-            <h1 className="text-2xl font-bold sm:text-3xl">Profile & Settings</h1>
+            <h1 className="text-2xl font-bold sm:text-3xl">
+              Profile & Settings
+            </h1>
+
             <p className="mt-2 text-sm text-gray-500">
               Manage your personal information and account preferences.
             </p>
           </div>
 
-          {/* Profile Header */}
-          <div className="mb-7 flex flex-wrap items-center gap-5 rounded-2xl border border-gray-100 bg-white p-6">
-            <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-purple-100 text-3xl font-bold text-purple-600">
-              {name.charAt(0).toUpperCase()}
+          {/* Message */}
+          {message && (
+            <div
+              className={`mb-6 flex items-start gap-2 rounded-xl border p-4 text-sm ${
+                messageType === 'error'
+                  ? 'border-red-100 bg-red-50 text-red-700'
+                  : 'border-green-100 bg-green-50 text-green-700'
+              }`}
+            >
+              {messageType === 'error' ? (
+                <AlertCircle size={18} className="shrink-0" />
+              ) : (
+                <CheckCircle2 size={18} className="shrink-0" />
+              )}
+
+              <span className="flex-1">{message}</span>
+
               <button
                 type="button"
-                onClick={() => setMessage('Profile photo upload will be available in a future update.')}
-                className="absolute bottom-0 right-0 rounded-full border-2 border-white bg-purple-600 p-1.5 text-white"
+                onClick={() => setMessage('')}
+                aria-label="Close message"
               >
-                <Camera size={14} />
-              </button>
-            </div>
-
-            <div>
-              <h2 className="text-xl font-bold">{name || 'Your Name'}</h2>
-              <p className="mt-1 text-sm text-gray-500">{email}</p>
-              <span className="mt-2 inline-block rounded-full bg-purple-50 px-3 py-1 text-xs font-medium text-purple-600">
-                Standard User
-              </span>
-            </div>
-          </div>
-
-          {message && (
-            <div className="mb-6 flex items-start gap-2 rounded-xl border border-purple-100 bg-purple-50 p-4 text-sm text-purple-700">
-              <CheckCircle2 size={18} className="shrink-0" />
-              <span>{message}</span>
-              <button onClick={() => setMessage('')} className="ml-auto text-purple-500">
-                ×
+                <X size={17} />
               </button>
             </div>
           )}
 
+          {/* Profile header */}
+          <div className="mb-7 flex flex-wrap items-center gap-5 rounded-2xl border border-gray-100 bg-white p-6">
+            <div className="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-full bg-purple-100 text-3xl font-bold text-purple-600">
+              {photo ? (
+                <img
+                  src={photo}
+                  alt="Profile"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                name.charAt(0).toUpperCase()
+              )}
+
+              <label className="absolute bottom-0 right-0 cursor-pointer rounded-full border-2 border-white bg-purple-600 p-1.5 text-white">
+                <Camera size={14} />
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoUpload}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <h2 className="text-xl font-bold">
+                {name || 'Your Name'}
+              </h2>
+              <p className="mt-1 break-all text-sm text-gray-500">
+                {email}
+              </p>
+              <span className="mt-2 inline-block rounded-full bg-purple-50 px-3 py-1 text-xs font-medium text-purple-600">
+                Standard User
+              </span>
+            </div>
+
+            {photo && (
+              <button
+                onClick={removePhoto}
+                className="text-sm text-red-500 hover:text-red-700"
+              >
+                Remove Photo
+              </button>
+            )}
+          </div>
+
           <div className="grid gap-6 xl:grid-cols-3">
 
-            {/* Personal Information */}
+            {/* Personal information */}
             <section className="rounded-2xl border border-gray-100 bg-white p-6 xl:col-span-2">
               <div className="mb-6">
-                <h2 className="text-lg font-bold">Personal Information</h2>
+                <h2 className="text-lg font-bold">
+                  Personal Information
+                </h2>
                 <p className="mt-1 text-sm text-gray-400">
                   Update your account information.
                 </p>
@@ -180,7 +329,9 @@ export default function ProfilePage() {
 
               <form onSubmit={saveProfile} className="space-y-5">
                 <div>
-                  <label className="mb-2 block text-sm font-medium">Full Name</label>
+                  <label className="mb-2 block text-sm font-medium">
+                    Full Name
+                  </label>
                   <input
                     required
                     value={name}
@@ -191,7 +342,9 @@ export default function ProfilePage() {
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-sm font-medium">Email Address</label>
+                  <label className="mb-2 block text-sm font-medium">
+                    Email Address
+                  </label>
                   <div className="flex items-center gap-3 rounded-xl border border-gray-200 px-4 focus-within:border-purple-400">
                     <Mail size={18} className="text-gray-400" />
                     <input
@@ -206,8 +359,11 @@ export default function ProfilePage() {
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-sm font-medium">Phone Number</label>
+                  <label className="mb-2 block text-sm font-medium">
+                    Phone Number
+                  </label>
                   <input
+                    type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
@@ -216,7 +372,9 @@ export default function ProfilePage() {
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-sm font-medium">About Me</label>
+                  <label className="mb-2 block text-sm font-medium">
+                    About Me
+                  </label>
                   <textarea
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
@@ -226,15 +384,20 @@ export default function ProfilePage() {
                   />
                 </div>
 
-                <button type="submit" className="flex items-center gap-2 rounded-xl bg-purple-600 px-5 py-3 text-sm font-semibold text-white hover:bg-purple-700">
+                <button
+                  type="submit"
+                  className="flex items-center gap-2 rounded-xl bg-purple-600 px-5 py-3 text-sm font-semibold text-white hover:bg-purple-700"
+                >
                   <Save size={17} />
                   Save Changes
                 </button>
               </form>
             </section>
 
-            {/* Account Information */}
+            {/* Right side */}
             <section className="space-y-6">
+
+              {/* Password */}
               <div className="rounded-2xl border border-gray-100 bg-white p-6">
                 <div className="mb-5 flex items-center gap-3">
                   <div className="rounded-xl bg-purple-50 p-3 text-purple-600">
@@ -242,13 +405,17 @@ export default function ProfilePage() {
                   </div>
                   <div>
                     <h2 className="font-bold">Account Security</h2>
-                    <p className="text-xs text-gray-400">Password settings</p>
+                    <p className="text-xs text-gray-400">
+                      Password settings
+                    </p>
                   </div>
                 </div>
 
                 <form onSubmit={changePassword} className="space-y-4">
                   <div>
-                    <label className="mb-2 block text-xs font-medium">Current Password</label>
+                    <label className="mb-2 block text-xs font-medium">
+                      Current Password
+                    </label>
                     <input
                       type="password"
                       value={currentPassword}
@@ -259,7 +426,9 @@ export default function ProfilePage() {
                   </div>
 
                   <div>
-                    <label className="mb-2 block text-xs font-medium">New Password</label>
+                    <label className="mb-2 block text-xs font-medium">
+                      New Password
+                    </label>
                     <input
                       type="password"
                       value={newPassword}
@@ -270,7 +439,9 @@ export default function ProfilePage() {
                   </div>
 
                   <div>
-                    <label className="mb-2 block text-xs font-medium">Confirm Password</label>
+                    <label className="mb-2 block text-xs font-medium">
+                      Confirm Password
+                    </label>
                     <input
                       type="password"
                       value={confirmPassword}
@@ -280,13 +451,17 @@ export default function ProfilePage() {
                     />
                   </div>
 
-                  <button type="submit" className="flex w-full items-center justify-center gap-2 rounded-xl border border-purple-200 py-3 text-sm font-semibold text-purple-600 hover:bg-purple-50">
+                  <button
+                    type="submit"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-purple-200 py-3 text-sm font-semibold text-purple-600 hover:bg-purple-50"
+                  >
                     <Lock size={16} />
                     Update Password
                   </button>
                 </form>
               </div>
 
+              {/* Notifications */}
               <div className="rounded-2xl border border-gray-100 bg-white p-6">
                 <div className="mb-5 flex items-center gap-3">
                   <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
@@ -294,7 +469,9 @@ export default function ProfilePage() {
                   </div>
                   <div>
                     <h2 className="font-bold">Notifications</h2>
-                    <p className="text-xs text-gray-400">Manage preferences</p>
+                    <p className="text-xs text-gray-400">
+                      Manage preferences
+                    </p>
                   </div>
                 </div>
 
@@ -319,7 +496,7 @@ export default function ProfilePage() {
                 </label>
 
                 <p className="mt-4 text-xs text-gray-400">
-                  Preferences are currently stored only in this page session.
+                  Notification preferences are saved in this browser.
                 </p>
               </div>
             </section>

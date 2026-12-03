@@ -1,5 +1,5 @@
 
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Search,
@@ -10,19 +10,21 @@ import {
   Clock,
   Settings,
   LogOut,
-  Plus,
   Upload,
   Grid2X2,
   List,
-  MoreVertical,
   Download,
   Trash2,
   File,
   FileImage,
   FileSpreadsheet,
-  ChevronDown,
   ArrowLeft,
   X,
+  MoreVertical,
+  Plus,
+  CheckCircle2,
+  AlertCircle,
+  Files,
 } from 'lucide-react'
 
 const initialDocuments = [
@@ -30,8 +32,9 @@ const initialDocuments = [
     id: 1,
     name: 'Project Proposal.pdf',
     type: 'PDF',
-    size: '2.4 MB',
+    size: '2.40 MB',
     date: 'Nov 20, 2026',
+    createdAt: new Date('2026-11-20').getTime(),
     folder: 'Projects',
     favourite: true,
   },
@@ -39,8 +42,9 @@ const initialDocuments = [
     id: 2,
     name: 'Research Document.pdf',
     type: 'PDF',
-    size: '1.8 MB',
+    size: '1.80 MB',
     date: 'Nov 18, 2026',
+    createdAt: new Date('2026-11-18').getTime(),
     folder: 'University',
     favourite: false,
   },
@@ -48,8 +52,9 @@ const initialDocuments = [
     id: 3,
     name: 'Monthly Report.pdf',
     type: 'PDF',
-    size: '3.2 MB',
+    size: '3.20 MB',
     date: 'Nov 15, 2026',
+    createdAt: new Date('2026-11-15').getTime(),
     folder: 'Work',
     favourite: true,
   },
@@ -59,23 +64,46 @@ const initialDocuments = [
     type: 'DOCX',
     size: '850 KB',
     date: 'Nov 12, 2026',
+    createdAt: new Date('2026-11-12').getTime(),
     folder: 'Work',
     favourite: false,
   },
 ]
 
-const folders = [
-  { name: 'Projects', count: 8, color: 'bg-purple-100 text-purple-600' },
-  { name: 'University', count: 12, color: 'bg-blue-100 text-blue-600' },
-  { name: 'Work', count: 6, color: 'bg-orange-100 text-orange-600' },
+const folderColors = [
+  'bg-purple-100 text-purple-600',
+  'bg-blue-100 text-blue-600',
+  'bg-orange-100 text-orange-600',
+  'bg-green-100 text-green-600',
+  'bg-pink-100 text-pink-600',
+]
+
+const allowedExtensions = [
+  'pdf',
+  'doc',
+  'docx',
+  'png',
+  'jpg',
+  'jpeg',
+  'xlsx',
 ]
 
 function getFileIcon(type) {
-  if (type === 'PDF') return <FileText size={22} />
-  if (type === 'DOCX') return <File size={22} />
-  if (type === 'XLSX') return <FileSpreadsheet size={22} />
-  if (type === 'PNG' || type === 'JPG') return <FileImage size={22} />
-  return <File size={22} />
+  if (type === 'PDF') return <FileText size={23} />
+  if (type === 'DOCX' || type === 'DOC') return <File size={23} />
+  if (type === 'XLSX') return <FileSpreadsheet size={23} />
+  if (type === 'PNG' || type === 'JPG' || type === 'JPEG') {
+    return <FileImage size={23} />
+  }
+  return <File size={23} />
+}
+
+function formatFileSize(bytes) {
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(0)} KB`
+  }
+
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
 export default function DocumentsPage() {
@@ -84,62 +112,169 @@ export default function DocumentsPage() {
   const [search, setSearch] = useState('')
   const [selectedFolder, setSelectedFolder] = useState('All')
   const [view, setView] = useState('grid')
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [dragging, setDragging] = useState(false)
+
   const fileInputRef = useRef(null)
 
-  const filteredDocuments = documents.filter((doc) => {
-    const matchesSearch = doc.name.toLowerCase().includes(search.toLowerCase())
-    const matchesFilter =
-      activeFilter === 'All Documents' ||
-      (activeFilter === 'Favourites' && doc.favourite) ||
-      (activeFilter === 'Recent' && true)
+  // Dynamic folders and document counts
+  const folders = useMemo(() => {
+    const folderNames = [
+      'Projects',
+      'University',
+      'Work',
+      'My Uploads',
+    ]
 
-    const matchesFolder =
-      selectedFolder === 'All' || doc.folder === selectedFolder
+    documents.forEach((doc) => {
+      if (!folderNames.includes(doc.folder)) {
+        folderNames.push(doc.folder)
+      }
+    })
 
-    return matchesSearch && matchesFilter && matchesFolder
-  })
-
-  function handleUpload(event) {
-    const files = Array.from(event.target.files || [])
-
-    const newDocuments = files.map((file, index) => ({
-      id: Date.now() + index,
-      name: file.name,
-      type: file.name.split('.').pop().toUpperCase(),
-      size: `${(file.size / (1024 * 1024)).toFixed(2)} MB`,
-      date: new Date().toLocaleDateString(),
-      folder: 'My Uploads',
-      favourite: false,
-      file,
+    return folderNames.map((name, index) => ({
+      name,
+      count: documents.filter((doc) => doc.folder === name).length,
+      color: folderColors[index % folderColors.length],
     }))
+  }, [documents])
+
+  // Filter and sort documents
+  const filteredDocuments = useMemo(() => {
+    let result = [...documents]
+
+    if (activeFilter === 'Favourites') {
+      result = result.filter((doc) => doc.favourite)
+    }
+
+    if (selectedFolder !== 'All') {
+      result = result.filter((doc) => doc.folder === selectedFolder)
+    }
+
+    if (search.trim()) {
+      const query = search.toLowerCase()
+
+      result = result.filter(
+        (doc) =>
+          doc.name.toLowerCase().includes(query) ||
+          doc.type.toLowerCase().includes(query) ||
+          doc.folder.toLowerCase().includes(query)
+      )
+    }
+
+    result.sort((a, b) => b.createdAt - a.createdAt)
+
+    if (activeFilter === 'Recent') {
+      result = result.slice(0, 5)
+    }
+
+    return result
+  }, [documents, activeFilter, selectedFolder, search])
+
+  // Upload documents
+  function handleUpload(fileList) {
+    const selectedFiles = Array.from(fileList || [])
+
+    if (selectedFiles.length === 0) return
+
+    setMessage('')
+    setError('')
+
+    const validFiles = selectedFiles.filter((file) => {
+      const extension = file.name.split('.').pop().toLowerCase()
+      return allowedExtensions.includes(extension)
+    })
+
+    if (validFiles.length !== selectedFiles.length) {
+      setError('Some files were not supported. Please upload PDF, DOC, DOCX, PNG, JPG or XLSX files.')
+    }
+
+    if (validFiles.length === 0) return
+
+    const newDocuments = validFiles.map((file, index) => {
+      const extension = file.name.split('.').pop().toUpperCase()
+
+      return {
+        id: `${Date.now()}-${index}-${Math.random()}`,
+        name: file.name,
+        type: extension,
+        size: formatFileSize(file.size),
+        date: new Date().toLocaleDateString(),
+        createdAt: Date.now() + index,
+        folder: 'My Uploads',
+        favourite: false,
+        file,
+      }
+    })
 
     setDocuments((previous) => [...newDocuments, ...previous])
-    event.target.value = ''
+
+    if (validFiles.length === 1) {
+      setMessage('Document uploaded successfully!')
+    } else {
+      setMessage(`${validFiles.length} documents uploaded successfully!`)
+    }
+
+    setSelectedFolder('All')
+    setActiveFilter('All Documents')
   }
 
   function toggleFavourite(id) {
     setDocuments((previous) =>
       previous.map((doc) =>
-        doc.id === id ? { ...doc, favourite: !doc.favourite } : doc
+        doc.id === id
+          ? { ...doc, favourite: !doc.favourite }
+          : doc
       )
     )
   }
 
   function deleteDocument(id) {
-    setDocuments((previous) => previous.filter((doc) => doc.id !== id))
+    const confirmed = window.confirm(
+      'Are you sure you want to delete this document?'
+    )
+
+    if (!confirmed) return
+
+    setDocuments((previous) =>
+      previous.filter((doc) => doc.id !== id)
+    )
+
+    setMessage('Document deleted successfully!')
+    setError('')
   }
 
   function downloadDocument(doc) {
-    if (doc.file) {
-      const url = URL.createObjectURL(doc.file)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = doc.name
-      link.click()
-      URL.revokeObjectURL(url)
-    } else {
-      alert('This is sample document data. Upload a real file to download it.')
+    if (!doc.file) {
+      window.alert(
+        'This is a sample document. Upload a real file to download it.'
+      )
+      return
     }
+
+    const url = URL.createObjectURL(doc.file)
+    const link = document.createElement('a')
+
+    link.href = url
+    link.download = doc.name
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  function clearFilters() {
+    setSearch('')
+    setSelectedFolder('All')
+    setActiveFilter('All Documents')
+  }
+
+  function handleDrop(event) {
+    event.preventDefault()
+    setDragging(false)
+    handleUpload(event.dataTransfer.files)
   }
 
   return (
@@ -152,6 +287,7 @@ export default function DocumentsPage() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-600 text-white">
               <FileText size={23} />
             </div>
+
             <span className="text-xl font-bold">
               Docu<span className="text-purple-600">Flow</span>
             </span>
@@ -162,33 +298,66 @@ export default function DocumentsPage() {
           </p>
 
           <nav className="space-y-2">
-            <Link to="/dashboard" className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-500 hover:bg-purple-50 hover:text-purple-600">
+            <Link
+              to="/dashboard"
+              className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-500 transition hover:bg-purple-50 hover:text-purple-600"
+            >
               <LayoutDashboard size={19} />
               Dashboard
             </Link>
 
-            <Link to="/documents" className="flex items-center gap-3 rounded-xl bg-purple-50 px-4 py-3 text-sm font-semibold text-purple-600">
+            <Link
+              to="/documents"
+              className="flex items-center gap-3 rounded-xl bg-purple-50 px-4 py-3 text-sm font-semibold text-purple-600"
+            >
               <FileText size={19} />
               My Documents
             </Link>
 
-            <button onClick={() => setActiveFilter('Recent')} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-500 hover:bg-purple-50 hover:text-purple-600">
+            <button
+              onClick={() => {
+                setActiveFilter('Recent')
+                setSelectedFolder('All')
+              }}
+              className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm transition ${
+                activeFilter === 'Recent'
+                  ? 'bg-purple-50 text-purple-600'
+                  : 'text-gray-500 hover:bg-purple-50 hover:text-purple-600'
+              }`}
+            >
               <Clock size={19} />
               Recent
             </button>
 
-            <button onClick={() => setActiveFilter('Favourites')} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-500 hover:bg-purple-50 hover:text-purple-600">
+            <button
+              onClick={() => {
+                setActiveFilter('Favourites')
+                setSelectedFolder('All')
+              }}
+              className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm transition ${
+                activeFilter === 'Favourites'
+                  ? 'bg-purple-50 text-purple-600'
+                  : 'text-gray-500 hover:bg-purple-50 hover:text-purple-600'
+              }`}
+            >
               <Star size={19} />
               Favourites
             </button>
           </nav>
 
           <div className="mt-auto border-t border-gray-100 pt-5">
-            <Link to="/dashboard" className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-500 hover:bg-purple-50">
+            <Link
+              to="/profile"
+              className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-500 hover:bg-purple-50"
+            >
               <Settings size={19} />
               Settings
             </Link>
-            <Link to="/" className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-500 hover:bg-purple-50">
+
+            <Link
+              to="/"
+              className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-500 hover:bg-purple-50"
+            >
               <LogOut size={19} />
               Back to Home
             </Link>
@@ -198,13 +367,21 @@ export default function DocumentsPage() {
         {/* Main Content */}
         <main className="min-w-0 flex-1 p-5 sm:p-8 lg:p-10">
 
+          {/* Header */}
           <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <Link to="/dashboard" className="mb-3 inline-flex items-center gap-2 text-sm text-gray-400 hover:text-purple-600">
+              <Link
+                to="/dashboard"
+                className="mb-3 inline-flex items-center gap-2 text-sm text-gray-400 hover:text-purple-600"
+              >
                 <ArrowLeft size={16} />
                 Back to Dashboard
               </Link>
-              <h1 className="text-2xl font-bold sm:text-3xl">My Documents</h1>
+
+              <h1 className="text-2xl font-bold sm:text-3xl">
+                My Documents
+              </h1>
+
               <p className="mt-2 text-sm text-gray-500">
                 Manage and organize all your documents in one place.
               </p>
@@ -223,21 +400,92 @@ export default function DocumentsPage() {
               type="file"
               multiple
               accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.xlsx"
-              onChange={handleUpload}
+              onChange={(event) => {
+                handleUpload(event.target.files)
+                event.target.value = ''
+              }}
               className="hidden"
             />
           </div>
 
+          {/* Messages */}
+          {message && (
+            <div className="mb-5 flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+              <CheckCircle2 size={19} />
+              {message}
+              <button
+                onClick={() => setMessage('')}
+                className="ml-auto"
+              >
+                <X size={17} />
+              </button>
+            </div>
+          )}
+
+          {error && (
+            <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              <AlertCircle size={19} className="shrink-0" />
+              <span>{error}</span>
+              <button
+                onClick={() => setError('')}
+                className="ml-auto"
+              >
+                <X size={17} />
+              </button>
+            </div>
+          )}
+
+          {/* Upload Drop Area */}
+          <section
+            onDragOver={(event) => {
+              event.preventDefault()
+              setDragging(true)
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={handleDrop}
+            onClick={() => fileInputRef.current?.click()}
+            className={`mb-9 cursor-pointer rounded-2xl border-2 border-dashed p-7 text-center transition ${
+              dragging
+                ? 'border-purple-600 bg-purple-100'
+                : 'border-purple-200 bg-purple-50/50 hover:border-purple-400 hover:bg-purple-50'
+            }`}
+          >
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-purple-100 text-purple-600">
+              <Upload size={24} />
+            </div>
+
+            <h3 className="font-semibold text-gray-800">
+              Drop your documents here
+            </h3>
+
+            <p className="mt-2 text-sm text-gray-500">
+              or click to browse files from your computer
+            </p>
+
+            <p className="mt-2 text-xs text-gray-400">
+              Supported: PDF, DOC, DOCX, PNG, JPG, XLSX
+            </p>
+          </section>
+
           {/* Folder Section */}
           <section className="mb-9">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold">Folders</h2>
-              <button className="text-sm font-medium text-purple-600">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold">Folders</h2>
+                <p className="mt-1 text-sm text-gray-400">
+                  Organize your documents by category.
+                </p>
+              </div>
+
+              <button
+                onClick={() => setSelectedFolder('All')}
+                className="text-sm font-medium text-purple-600 hover:text-purple-800"
+              >
                 View all
               </button>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {folders.map((folder) => (
                 <button
                   key={folder.name}
@@ -252,18 +500,22 @@ export default function DocumentsPage() {
                       : 'border-gray-100'
                   }`}
                 >
-                  <div className="flex items-center gap-4">
+                  <div className="flex min-w-0 items-center gap-3">
                     <div className={`rounded-xl p-3 ${folder.color}`}>
                       <Folder size={23} />
                     </div>
-                    <div>
-                      <p className="font-semibold">{folder.name}</p>
+
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">
+                        {folder.name}
+                      </p>
                       <p className="mt-1 text-xs text-gray-400">
                         {folder.count} documents
                       </p>
                     </div>
                   </div>
-                  <MoreVertical size={19} className="text-gray-400" />
+
+                  <MoreVertical size={19} className="shrink-0 text-gray-400" />
                 </button>
               ))}
             </div>
@@ -271,7 +523,7 @@ export default function DocumentsPage() {
             {selectedFolder !== 'All' && (
               <button
                 onClick={() => setSelectedFolder('All')}
-                className="mt-3 text-sm text-purple-600"
+                className="mt-3 text-sm text-purple-600 hover:underline"
               >
                 Clear folder filter
               </button>
@@ -282,28 +534,42 @@ export default function DocumentsPage() {
           <section>
             <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h2 className="text-lg font-bold">All Documents</h2>
+                <h2 className="text-lg font-bold">
+                  {activeFilter === 'All Documents'
+                    ? 'All Documents'
+                    : activeFilter === 'Recent'
+                      ? 'Recent Documents'
+                      : 'Favourite Documents'}
+                </h2>
+
                 <p className="mt-1 text-sm text-gray-400">
                   {filteredDocuments.length} documents found
                 </p>
               </div>
 
+              {/* Search */}
               <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5">
                 <Search size={17} className="text-gray-400" />
+
                 <input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search documents..."
                   className="w-36 bg-transparent text-sm outline-none sm:w-52"
                 />
+
                 {search && (
-                  <button onClick={() => setSearch('')}>
+                  <button
+                    onClick={() => setSearch('')}
+                    aria-label="Clear search"
+                  >
                     <X size={15} />
                   </button>
                 )}
               </div>
             </div>
 
+            {/* Filters and View */}
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap gap-2">
                 {['All Documents', 'Recent', 'Favourites'].map((filter) => (
@@ -324,13 +590,24 @@ export default function DocumentsPage() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setView('grid')}
-                  className={`rounded-lg p-2 ${view === 'grid' ? 'bg-purple-100 text-purple-600' : 'bg-white text-gray-400'}`}
+                  title="Grid view"
+                  className={`rounded-lg p-2 ${
+                    view === 'grid'
+                      ? 'bg-purple-100 text-purple-600'
+                      : 'bg-white text-gray-400'
+                  }`}
                 >
                   <Grid2X2 size={19} />
                 </button>
+
                 <button
                   onClick={() => setView('list')}
-                  className={`rounded-lg p-2 ${view === 'list' ? 'bg-purple-100 text-purple-600' : 'bg-white text-gray-400'}`}
+                  title="List view"
+                  className={`rounded-lg p-2 ${
+                    view === 'list'
+                      ? 'bg-purple-100 text-purple-600'
+                      : 'bg-white text-gray-400'
+                  }`}
                 >
                   <List size={19} />
                 </button>
@@ -340,19 +617,38 @@ export default function DocumentsPage() {
             {/* Document Cards */}
             {filteredDocuments.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-gray-200 bg-white py-16 text-center">
-                <FileText size={38} className="mx-auto text-gray-300" />
-                <h3 className="mt-4 font-semibold">No documents found</h3>
+                <Files size={42} className="mx-auto text-gray-300" />
+
+                <h3 className="mt-4 font-semibold text-gray-700">
+                  No documents found
+                </h3>
+
                 <p className="mt-2 text-sm text-gray-400">
                   Try another search or upload a document.
                 </p>
+
+                <button
+                  onClick={clearFilters}
+                  className="mt-4 text-sm font-semibold text-purple-600 hover:underline"
+                >
+                  Clear filters
+                </button>
               </div>
             ) : (
-              <div className={view === 'grid' ? 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3' : 'flex flex-col gap-3'}>
+              <div
+                className={
+                  view === 'grid'
+                    ? 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3'
+                    : 'flex flex-col gap-3'
+                }
+              >
                 {filteredDocuments.map((doc) => (
                   <div
                     key={doc.id}
                     className={`group rounded-2xl border border-gray-100 bg-white p-5 transition hover:border-purple-200 hover:shadow-md ${
-                      view === 'list' ? 'flex flex-wrap items-center justify-between gap-4' : ''
+                      view === 'list'
+                        ? 'flex flex-wrap items-center justify-between gap-4'
+                        : ''
                     }`}
                   >
                     <div className="flex items-start justify-between">
@@ -362,21 +658,33 @@ export default function DocumentsPage() {
 
                       <button
                         onClick={() => toggleFavourite(doc.id)}
-                        className="rounded-lg p-2 hover:bg-gray-50"
-                        title="Toggle favourite"
+                        className="rounded-lg p-2 transition hover:bg-gray-50"
+                        title={
+                          doc.favourite
+                            ? 'Remove from favourites'
+                            : 'Add to favourites'
+                        }
                       >
                         <Star
                           size={19}
-                          className={doc.favourite ? 'fill-yellow-400 text-yellow-400' : 'text-gray-300'}
+                          className={
+                            doc.favourite
+                              ? 'fill-yellow-400 text-yellow-400'
+                              : 'text-gray-300'
+                          }
                         />
                       </button>
                     </div>
 
                     <div className="mt-5 min-w-0">
-                      <h3 className="truncate font-semibold">{doc.name}</h3>
+                      <h3 className="truncate font-semibold text-gray-800">
+                        {doc.name}
+                      </h3>
+
                       <p className="mt-2 text-xs text-gray-400">
                         {doc.size} · {doc.date}
                       </p>
+
                       <span className="mt-3 inline-block rounded-md bg-gray-50 px-2.5 py-1 text-xs text-gray-500">
                         {doc.folder}
                       </span>
@@ -391,14 +699,15 @@ export default function DocumentsPage() {
                         <button
                           onClick={() => downloadDocument(doc)}
                           title="Download"
-                          className="rounded-lg p-2 text-gray-400 hover:bg-purple-50 hover:text-purple-600"
+                          className="rounded-lg p-2 text-gray-400 transition hover:bg-purple-50 hover:text-purple-600"
                         >
                           <Download size={17} />
                         </button>
+
                         <button
                           onClick={() => deleteDocument(doc.id)}
                           title="Delete"
-                          className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-500"
+                          className="rounded-lg p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-500"
                         >
                           <Trash2 size={17} />
                         </button>
@@ -410,9 +719,12 @@ export default function DocumentsPage() {
             )}
           </section>
 
-          <p className="mt-10 text-center text-xs text-gray-400">
-            DocuFlow · Your documents, organized in one place.
-          </p>
+          {/* Footer */}
+          <footer className="mt-12 border-t border-gray-100 pt-6 text-center">
+            <p className="text-xs text-gray-400">
+              DocuFlow · Your documents, organized in one place.
+            </p>
+          </footer>
         </main>
       </div>
     </div>
