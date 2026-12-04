@@ -15,6 +15,9 @@ import PDFToolsPage from './pages/PDFToolsPage'
 import ImageToPDFPage from './pages/ImageToPDFPage'
 import PDFToImagesPage from './pages/PDFToImagesPage'
 import OrganizePDFPage from './pages/OrganizePDFPage'
+import CompressPDFPage from './pages/CompressPDFPage'
+import PDFCustomizationPage from './pages/PDFCustomizationPage'
+import PDFPageLayoutPage from './pages/PDFPageLayoutPage'
 
 function ComingSoon({ title }) {
   return (
@@ -50,7 +53,9 @@ export default function App() {
 
         <Route path="/editor" element={<EditorPage />} />
 
-        <Route path="/tools" element={<PDFToolsPage />} />
+        <Route path="/tools" element={<ToolsPage />} />
+
+        <Route path="/pdf-tools" element={<PDFToolsPage />} />
 
         <Route path="/documents" element={<DocumentsPage />} />
 
@@ -62,8 +67,12 @@ export default function App() {
 
         <Route path="/pdf-to-images" element={<PDFToImagesPage />} />
 
+        <Route path="/compress-pdf" element={<CompressPDFPage />} />
+
+        <Route path="/pdf-customize" element={<PDFCustomizationPage />} />
 
         <Route path="/organize-pdf" element={<OrganizePDFPage />} />
+        <Route path="/pdf-layout" element={<PDFPageLayoutPage />} />
         <Route
           path="*"
           element={<ComingSoon title="Page not found" />}
