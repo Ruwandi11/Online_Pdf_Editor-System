@@ -18,6 +18,8 @@ export default function ImageToPDFPage() {
   const [processing, setProcessing] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [pageSize, setPageSize] = useState('A4')
+  const [orientation, setOrientation] = useState('portrait')
   const inputRef = useRef(null)
 
   function handleUpload(event) {
@@ -41,6 +43,16 @@ export default function ImageToPDFPage() {
     setFiles((previous) => previous.filter((_, i) => i !== index))
   }
 
+  function moveFile(index, direction) {
+    setFiles((previous) => {
+      const nextIndex = index + direction
+      if (nextIndex < 0 || nextIndex >= previous.length) return previous
+      const next = [...previous]
+      ;[next[index], next[nextIndex]] = [next[nextIndex], next[index]]
+      return next
+    })
+  }
+
   async function convertImages() {
     if (files.length === 0) {
       setError('Please upload at least one image.')
@@ -60,13 +72,23 @@ export default function ImageToPDFPage() {
           ? await pdf.embedPng(bytes)
           : await pdf.embedJpg(bytes)
 
-        const page = pdf.addPage([image.width, image.height])
-
+        const sizes = {
+          A4: [595.28, 841.89],
+          Letter: [612, 792],
+          A3: [841.89, 1190.55],
+        }
+        let [width, height] = sizes[pageSize]
+        if (orientation === 'landscape') [width, height] = [height, width]
+        const page = pdf.addPage([width, height])
+        const margin = 24
+        const scale = Math.min((width - margin * 2) / image.width, (height - margin * 2) / image.height)
+        const drawnWidth = image.width * scale
+        const drawnHeight = image.height * scale
         page.drawImage(image, {
-          x: 0,
-          y: 0,
-          width: image.width,
-          height: image.height,
+          x: (width - drawnWidth) / 2,
+          y: (height - drawnHeight) / 2,
+          width: drawnWidth,
+          height: drawnHeight,
         })
       }
 
@@ -147,6 +169,18 @@ export default function ImageToPDFPage() {
 
           {files.length > 0 && (
             <div className="mt-7">
+              <div className="mb-4 grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-gray-500">Page size
+                  <select value={pageSize} onChange={(event) => setPageSize(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-[#30253e]">
+                    <option>A4</option><option>Letter</option><option>A3</option>
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-gray-500">Orientation
+                  <select value={orientation} onChange={(event) => setOrientation(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-[#30253e]">
+                    <option value="portrait">Portrait</option><option value="landscape">Landscape</option>
+                  </select>
+                </label>
+              </div>
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="font-semibold">Selected Images ({files.length})</h2>
                 <button
@@ -175,6 +209,10 @@ export default function ImageToPDFPage() {
                     >
                       <Trash2 size={18} />
                     </button>
+                    <div className="flex flex-col gap-1">
+                      <button aria-label={`Move ${file.name} up`} disabled={index === 0} onClick={() => moveFile(index, -1)} className="rounded px-2 text-xs text-gray-400 disabled:opacity-30">▲</button>
+                      <button aria-label={`Move ${file.name} down`} disabled={index === files.length - 1} onClick={() => moveFile(index, 1)} className="rounded px-2 text-xs text-gray-400 disabled:opacity-30">▼</button>
+                    </div>
                   </div>
                 ))}
               </div>

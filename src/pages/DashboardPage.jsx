@@ -3,16 +3,22 @@ import {
   FileText, LayoutDashboard, Files, Star, Clock, Settings,
   LogOut, Upload, Plus, MoreHorizontal, FolderOpen
 } from 'lucide-react'
-
-const recentDocuments = [
-  { name: 'Business Proposal.pdf', date: 'Today', size: '2.4 MB' },
-  { name: 'Project Report.pdf', date: 'Yesterday', size: '1.8 MB' },
-  { name: 'Meeting Notes.pdf', date: 'Nov 20, 2026', size: '860 KB' },
-]
+import { getStoredActivity, getStoredDocuments } from '../data/documentStore'
 
 export default function DashboardPage() {
   const navigate = useNavigate()
   const name = localStorage.getItem('docuflow_demo_name') || 'there'
+  const documents = getStoredDocuments()
+  const activity = getStoredActivity()
+  const recentDocuments = documents.length ? documents
+    .slice()
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    .slice(0, 5)
+    .map((doc) => ({ name: doc.name, date: doc.date || 'Recently', size: doc.size || 'Browser file' }))
+    : [
+      { name: 'Business Proposal.pdf', date: 'Today', size: '2.4 MB' },
+      { name: 'Project Report.pdf', date: 'Yesterday', size: '1.8 MB' },
+    ]
 
   function logout() {
     localStorage.removeItem('docuflow_demo_user')
@@ -75,9 +81,9 @@ export default function DashboardPage() {
 
         <div className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {[
-            { label: 'Total Documents', value: '12', icon: Files },
-            { label: 'Favourites', value: '04', icon: Star },
-            { label: 'Recent Activity', value: '08', icon: Clock },
+            { label: 'Total Documents', value: String(documents.length), icon: Files },
+            { label: 'Favourites', value: String(documents.filter((doc) => doc.favourite).length), icon: Star },
+            { label: 'Recent Activity', value: String(activity.length || documents.length), icon: Clock },
           ].map(({ label, value, icon: Icon }) => (
             <div key={label} className="rounded-2xl border border-[#eeeaf4] bg-white p-6">
               <div className="flex items-center justify-between">

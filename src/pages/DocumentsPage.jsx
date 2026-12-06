@@ -1,5 +1,5 @@
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Search,
@@ -20,12 +20,12 @@ import {
   FileSpreadsheet,
   ArrowLeft,
   X,
-  MoreVertical,
   Plus,
   CheckCircle2,
   AlertCircle,
   Files,
 } from 'lucide-react'
+import { addActivity, getStoredDocuments, getStoredFolders, saveStoredDocuments, saveStoredFolders } from '../data/documentStore'
 
 const initialDocuments = [
   {
@@ -107,7 +107,12 @@ function formatFileSize(bytes) {
 }
 
 export default function DocumentsPage() {
-  const [documents, setDocuments] = useState(initialDocuments)
+  const [documents, setDocuments] = useState(() => {
+    const stored = getStoredDocuments()
+    return stored.length ? stored : initialDocuments
+  })
+  const [customFolders, setCustomFolders] = useState(() => getStoredFolders())
+  const [sortBy, setSortBy] = useState('newest')
   const [activeFilter, setActiveFilter] = useState('All Documents')
   const [search, setSearch] = useState('')
   const [selectedFolder, setSelectedFolder] = useState('All')
@@ -118,14 +123,12 @@ export default function DocumentsPage() {
 
   const fileInputRef = useRef(null)
 
+  useEffect(() => saveStoredDocuments(documents), [documents])
+  useEffect(() => saveStoredFolders(customFolders), [customFolders])
+
   // Dynamic folders and document counts
   const folders = useMemo(() => {
-    const folderNames = [
-      'Projects',
-      'University',
-      'Work',
-      'My Uploads',
-    ]
+    const folderNames = [...customFolders]
 
     documents.forEach((doc) => {
       if (!folderNames.includes(doc.folder)) {
@@ -138,7 +141,7 @@ export default function DocumentsPage() {
       count: documents.filter((doc) => doc.folder === name).length,
       color: folderColors[index % folderColors.length],
     }))
-  }, [documents])
+  }, [documents, customFolders])
 
   // Filter and sort documents
   const filteredDocuments = useMemo(() => {
@@ -163,14 +166,19 @@ export default function DocumentsPage() {
       )
     }
 
-    result.sort((a, b) => b.createdAt - a.createdAt)
+    result.sort((a, b) => {
+      if (sortBy === 'name') return a.name.localeCompare(b.name)
+      if (sortBy === 'oldest') return (a.createdAt || 0) - (b.createdAt || 0)
+      if (sortBy === 'size') return parseFloat(b.size) - parseFloat(a.size)
+      return (b.createdAt || 0) - (a.createdAt || 0)
+    })
 
     if (activeFilter === 'Recent') {
       result = result.slice(0, 5)
     }
 
     return result
-  }, [documents, activeFilter, selectedFolder, search])
+  }, [documents, activeFilter, selectedFolder, search, sortBy])
 
   // Upload documents
   function handleUpload(fileList) {
@@ -209,6 +217,7 @@ export default function DocumentsPage() {
     })
 
     setDocuments((previous) => [...newDocuments, ...previous])
+    addActivity({ name: validFiles.length === 1 ? validFiles[0].name : `${validFiles.length} documents`, action: 'Uploaded', user: 'Demo User' })
 
     if (validFiles.length === 1) {
       setMessage('Document uploaded successfully!')
@@ -269,6 +278,28 @@ export default function DocumentsPage() {
     setSearch('')
     setSelectedFolder('All')
     setActiveFilter('All Documents')
+  }
+
+  function renameDocument(id) {
+    const doc = documents.find((item) => item.id === id)
+    const nextName = window.prompt('Rename document', doc?.name)
+    if (!nextName?.trim()) return
+    setDocuments((previous) => previous.map((item) => item.id === id ? { ...item, name: nextName.trim() } : item))
+  }
+
+  function createFolder() {
+    const name = window.prompt('Folder name')
+    if (!name?.trim()) return
+    if (customFolders.includes(name.trim())) return setError('A folder with this name already exists.')
+    setCustomFolders((previous) => [...previous, name.trim()])
+  }
+
+  function renameFolder(oldName) {
+    const nextName = window.prompt('Rename folder', oldName)
+    if (!nextName?.trim() || nextName.trim() === oldName) return
+    if (customFolders.includes(nextName.trim())) return setError('A folder with this name already exists.')
+    setCustomFolders((previous) => previous.map((name) => name === oldName ? nextName.trim() : name))
+    setDocuments((previous) => previous.map((doc) => doc.folder === oldName ? { ...doc, folder: nextName.trim() } : doc))
   }
 
   function handleDrop(event) {
@@ -477,12 +508,7 @@ export default function DocumentsPage() {
                 </p>
               </div>
 
-              <button
-                onClick={() => setSelectedFolder('All')}
-                className="text-sm font-medium text-purple-600 hover:text-purple-800"
-              >
-                View all
-              </button>
+              <button onClick={createFolder} className="flex items-center gap-2 text-sm font-medium text-purple-600 hover:text-purple-800"><Plus size={16} /> New folder</button>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -515,7 +541,7 @@ export default function DocumentsPage() {
                     </div>
                   </div>
 
-                  <MoreVertical size={19} className="shrink-0 text-gray-400" />
+                  <button type="button" onClick={(event) => { event.stopPropagation(); renameFolder(folder.name) }} className="shrink-0 rounded-lg p-1 text-xs font-semibold text-gray-400 hover:text-purple-600" aria-label={`Rename ${folder.name}`}>Edit</button>
                 </button>
               ))}
             </div>
@@ -588,6 +614,9 @@ export default function DocumentsPage() {
               </div>
 
               <div className="flex items-center gap-2">
+                <select value={sortBy} onChange={(event) => setSortBy(event.target.value)} aria-label="Sort documents" className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-500">
+                  <option value="newest">Newest</option><option value="oldest">Oldest</option><option value="name">Name</option><option value="size">Size</option>
+                </select>
                 <button
                   onClick={() => setView('grid')}
                   title="Grid view"
@@ -696,6 +725,7 @@ export default function DocumentsPage() {
                       </span>
 
                       <div className="flex items-center gap-2">
+                        <button onClick={() => renameDocument(doc.id)} title="Rename" className="rounded-lg px-2 py-2 text-xs text-gray-400 hover:bg-purple-50 hover:text-purple-600">Rename</button>
                         <button
                           onClick={() => downloadDocument(doc)}
                           title="Download"

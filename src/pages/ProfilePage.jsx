@@ -50,6 +50,7 @@ export default function ProfilePage() {
   const [productUpdates, setProductUpdates] = useState(
     localStorage.getItem('docuflow_product_updates') === 'true'
   )
+  const [theme, setTheme] = useState(localStorage.getItem('docuflow_theme') || 'light')
 
   const [message, setMessage] = useState('')
   const [messageType, setMessageType] = useState('success')
@@ -64,6 +65,13 @@ export default function ProfilePage() {
       String(productUpdates)
     )
   }, [emailNotifications, productUpdates])
+
+  useEffect(() => {
+    localStorage.setItem('docuflow_theme', theme)
+    document.documentElement.dataset.theme = theme
+    document.body.style.backgroundColor =
+      theme === 'soft' ? '#f7f3ff' : theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches ? '#221d2b' : '#ffffff'
+  }, [theme])
 
   function showMessage(text, type = 'success') {
     setMessage(text)
@@ -498,6 +506,16 @@ export default function ProfilePage() {
                 <p className="mt-4 text-xs text-gray-400">
                   Notification preferences are saved in this browser.
                 </p>
+              </div>
+
+              <div className="rounded-2xl border border-gray-100 bg-white p-6">
+                <h2 className="font-bold">Appearance</h2>
+                <p className="mt-1 text-xs text-gray-400">Saved locally for this demo account.</p>
+                <select value={theme} onChange={(event) => setTheme(event.target.value)} className="mt-4 w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm">
+                  <option value="light">Light purple</option>
+                  <option value="soft">Soft purple</option>
+                  <option value="system">System preference</option>
+                </select>
               </div>
             </section>
           </div>

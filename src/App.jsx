@@ -1,4 +1,5 @@
 
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 
 import LandingPage from './pages/LandingPage'
@@ -18,6 +19,9 @@ import OrganizePDFPage from './pages/OrganizePDFPage'
 import CompressPDFPage from './pages/CompressPDFPage'
 import PDFCustomizationPage from './pages/PDFCustomizationPage'
 import PDFPageLayoutPage from './pages/PDFPageLayoutPage'
+const SignProtectPage = lazy(() => import('./pages/SignProtectPage'))
+const ExtractPage = lazy(() => import('./pages/ExtractPage'))
+const AdvancedToolsPage = lazy(() => import('./pages/AdvancedToolsPage'))
 
 function ComingSoon({ title }) {
   return (
@@ -40,6 +44,7 @@ function ComingSoon({ title }) {
 export default function App() {
   return (
     <BrowserRouter>
+      <Suspense fallback={<main className="flex min-h-screen items-center justify-center bg-[#faf9fc]"><p className="text-sm font-semibold text-purple-600">Loading DocuFlow...</p></main>}>
       <Routes>
         <Route path="/" element={<LandingPage />} />
 
@@ -73,11 +78,23 @@ export default function App() {
 
         <Route path="/organize-pdf" element={<OrganizePDFPage />} />
         <Route path="/pdf-layout" element={<PDFPageLayoutPage />} />
+        <Route path="/sign-pdf" element={<SignProtectPage />} />
+        <Route path="/protect-pdf" element={<SignProtectPage />} />
+        <Route path="/redact-pdf" element={<SignProtectPage />} />
+        <Route path="/extract-text" element={<ExtractPage />} />
+        <Route path="/extract-images" element={<ExtractPage />} />
+        <Route path="/html-to-pdf" element={<AdvancedToolsPage tool="html" />} />
+        <Route path="/ocr-pdf" element={<AdvancedToolsPage tool="ocr" />} />
+        <Route path="/compare-pdf" element={<AdvancedToolsPage tool="compare" />} />
+        <Route path="/translate-pdf" element={<AdvancedToolsPage tool="translate" />} />
+        <Route path="/scan-to-pdf" element={<AdvancedToolsPage tool="scan" />} />
+        <Route path="/office-conversions" element={<AdvancedToolsPage tool="office" />} />
         <Route
           path="*"
           element={<ComingSoon title="Page not found" />}
         />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   )
 }

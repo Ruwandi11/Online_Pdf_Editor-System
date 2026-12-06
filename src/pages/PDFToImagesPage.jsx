@@ -22,6 +22,9 @@ export default function PDFToImagesPage() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [images, setImages] = useState([])
+  const [format, setFormat] = useState('png')
+  const [quality, setQuality] = useState(0.92)
+  const [scale, setScale] = useState(1.5)
   const inputRef = useRef(null)
 
   function handleUpload(event) {
@@ -69,7 +72,7 @@ export default function PDFToImagesPage() {
 
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
         const page = await pdf.getPage(pageNumber)
-        const viewport = page.getViewport({ scale: 1.5 })
+        const viewport = page.getViewport({ scale })
         const canvas = document.createElement('canvas')
         const context = canvas.getContext('2d')
 
@@ -82,7 +85,7 @@ export default function PDFToImagesPage() {
         }).promise
 
         const blob = await new Promise((resolve) =>
-          canvas.toBlob(resolve, 'image/png')
+          canvas.toBlob(resolve, format === 'jpg' ? 'image/jpeg' : 'image/png', quality)
         )
 
         if (!blob) {
@@ -90,7 +93,7 @@ export default function PDFToImagesPage() {
         }
 
         generatedImages.push({
-          name: `page-${pageNumber}.png`,
+          name: `page-${pageNumber}.${format}`,
           url: URL.createObjectURL(blob),
         })
 
@@ -186,6 +189,19 @@ export default function PDFToImagesPage() {
               <button onClick={clearAll} className="p-2 text-gray-400 hover:text-red-500">
                 <Trash2 size={18} />
               </button>
+            </div>
+          )}
+          {file && (
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              <label className="text-xs font-semibold text-gray-500">Format
+                <select value={format} onChange={(event) => setFormat(event.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm text-[#30253e]"><option value="png">PNG</option><option value="jpg">JPG</option></select>
+              </label>
+              <label className="text-xs font-semibold text-gray-500">Resolution
+                <select value={scale} onChange={(event) => setScale(Number(event.target.value))} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm text-[#30253e]"><option value="1">Standard</option><option value="1.5">High</option><option value="2">Very High</option></select>
+              </label>
+              <label className="text-xs font-semibold text-gray-500">JPG quality: {Math.round(quality * 100)}%
+                <input type="range" min="0.4" max="1" step="0.05" value={quality} onChange={(event) => setQuality(Number(event.target.value))} className="mt-2 w-full accent-purple-600" />
+              </label>
             </div>
           )}
 
